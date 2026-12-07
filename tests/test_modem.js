@@ -31,3 +31,19 @@ test('bulk deletion is sequential, modem-scoped, deduplicated and reports failur
     assert.deepEqual(result,{deleted:2,attempted:3,failures:[{path:'/s/2',error:'failed'}]});
     assert.equal((await MM.removeMany(api,'/m/0',['/s/4'],()=>{},()=>true)).attempted,0);
 });
+
+test('maintenance actions target only the selected modem and use detached host jobs',()=>{
+    const path=MM.root+'/Modem/7';
+    const radio=MM.maintenanceCommand(path,'radio'), reboot=MM.maintenanceCommand(path,'reboot');
+    assert.deepEqual(radio.slice(0,7),['systemd-run','--wait','--collect','--service-type=exec','--property=RuntimeMaxSec=200s','--unit=cockpit-modemmanager-maintenance-7','--']);
+    assert.deepEqual(radio.slice(7,9),['/bin/sh','-c']);
+    assert.match(radio[9],/--disable; then sleep 2; exec .* --enable; else sleep 2; .* --enable; exit 1/);
+    assert.ok(!radio[9].includes('--reset'));
+    assert.deepEqual(reboot.slice(7),['/usr/bin/mmcli','--modem='+path,'--timeout=90','--reset']);
+    assert.throws(()=>MM.maintenanceCommand(path+'; echo nope','radio'),/Invalid modem path/);
+    assert.throws(()=>MM.maintenanceCommand(path,'factory-reset'),/Invalid maintenance action/);
+    assert.equal(MM.maintenanceAllowed(3,'radio'),false);
+    assert.equal(MM.maintenanceAllowed(11,'radio'),true);
+    assert.equal(MM.maintenanceAllowed(3,'reboot'),true);
+    assert.equal(MM.maintenanceAllowed(5,'reboot'),false);
+});

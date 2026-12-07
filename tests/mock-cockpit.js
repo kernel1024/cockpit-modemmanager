@@ -9,7 +9,8 @@
         [sim]:{[base+'.Sim']:{OperatorName:'Test SIM'}},[bearer]:{[base+'.Bearer']:{Connected:true,Interface:'wwan0',Properties:{apn:'internet'},Ip4Config:{address:'192.0.2.10'}}},[first]:{[sm]:{State:3,Number:'Test Mobile',Text:'Welcome! <img src=x onerror=alert(1)>',Timestamp:'2026-01-01T10:00:00Z'}}};
     let next=1;window.mockCalls=[];window.mockObjects=objects;
     function variants(o){return Object.fromEntries(Object.entries(o).map(([k,v])=>[k,{t:typeof v==='string'?'s':typeof v==='number'?'i':'test',v}]));}
-    window.cockpit={dbus:()=>({subscribe:()=>({remove(){}}),addEventListener(){},close(){},async call(path,i,method,args){window.mockCalls.push({path,i,method,args});if(window.mockFailure)throw Error('Simulated D-Bus failure');
+    window.mockMaintenance=[];
+    window.cockpit={spawn:async(args,options)=>{window.mockMaintenance.push({args,options});if(window.mockMaintenanceFailure)throw Error('Simulated maintenance failure');return '';},dbus:()=>({subscribe:()=>({remove(){}}),addEventListener(){},close(){},async call(path,i,method,args){window.mockCalls.push({path,i,method,args});if(window.mockFailure)throw Error('Simulated D-Bus failure');
         if(method==='GetManagedObjects')return [Object.fromEntries(Object.entries(objects).map(([p,ifs])=>[p,Object.fromEntries(Object.entries(ifs).map(([k,v])=>[k,variants(v)]))]))];
         if(method==='GetAll')return [variants(objects[path][args[0]])];
         if(method==='List')return [objects[path][msg].Messages];
