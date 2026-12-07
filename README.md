@@ -106,8 +106,3 @@ can use `make install DESTDIR=/tmp/staging` and the matching uninstall command.
 
 - https://docs.cockpit-project.org/cockpit-guide/main/guide/cockpit-dbus.html
 - https://www.freedesktop.org/software/ModemManager/doc/latest/ModemManager/
-
-## Licensing
-
-Initial source draft; no project license selected yet. Choose the license before
-publishing or redistributing it as an open-source repository.
