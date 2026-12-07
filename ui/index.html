@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mobile broadband</title>
+  <script src="../base1/cockpit.js"></script>
+  <script src="modem.js" defer></script>
+  <script src="app.js" defer></script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <header><div><h1>Mobile broadband</h1><p class="muted">ModemManager · Status and messaging</p></div><button id="refresh">Refresh</button></header>
+  <div class="toolbar"><label for="modems">Modem</label><select id="modems" disabled><option>Discovering modems…</option></select><span id="updated" class="muted"></span></div>
+  <p id="notice" role="status" hidden></p>
+  <p id="error" role="alert" hidden></p>
+  <p id="empty">Connecting to ModemManager…</p>
+  <div id="content" hidden>
+    <nav aria-label="Modem functions">
+      <button class="tab" data-tab="status" aria-pressed="true">Status</button>
+      <button class="tab" data-tab="sms" aria-pressed="false">SMS</button>
+      <button class="tab" data-tab="ussd" aria-pressed="false">USSD</button>
+    </nav>
+    <section id="status-panel">
+      <div class="summary"><article><span class="muted">Modem state</span><strong id="state">—</strong><span id="technology">—</span></article><article><span class="muted">Signal quality</span><strong id="quality">—</strong><progress id="quality-bar" max="100" value="0" hidden></progress><span id="freshness" class="muted"></span></article></div>
+      <div class="columns">
+        <article><h2>Network and hardware</h2><dl id="details"></dl></article>
+        <article><h2>Radio measurements</h2><p id="signal-note" class="muted"></p><dl id="signal"></dl><div class="actions"><button id="signal-on">Poll every 5 s</button><button id="signal-off">Stop polling</button></div><p class="muted small">Changes ModemManager’s shared signal polling setting.</p></article>
+      </div>
+      <article><h2>Data bearers</h2><div id="bearers"></div></article>
+    </section>
+    <section id="sms-panel" hidden>
+      <p id="sms-note" class="muted"></p>
+      <article><h2>New message</h2><form id="sms-form"><label for="number">Recipient</label><input id="number" type="tel" autocomplete="off" placeholder="International phone number" required maxlength="40"><label for="message">Message</label><textarea id="message" rows="4" required maxlength="4096"></textarea><div class="actions"><span class="muted" id="length">0 characters</span><span class="spacer"></span><button class="primary" id="send-sms" type="submit">Send SMS</button></div><p class="muted small">Your operator may charge for each SMS segment. Messages are sent only on request.</p></form></article>
+      <article><div class="section-heading"><h2>Messages</h2><span id="sms-count" class="muted"></span></div><div id="messages"></div></article>
+    </section>
+    <section id="ussd-panel" hidden>
+      <article><div class="section-heading"><h2>USSD session</h2><span id="ussd-state" class="muted"></span></div><p id="ussd-note" class="muted"></p><div id="ussd-log" role="log" aria-live="polite" tabindex="0"></div><form id="ussd-form"><label for="ussd-input" id="ussd-label">USSD code</label><input id="ussd-input" autocomplete="off" maxlength="182" placeholder="Enter an operator USSD code" required><div class="actions"><button class="primary" id="ussd-send" type="submit">Send</button><button id="ussd-cancel" type="button">Cancel session</button><button id="ussd-clear" type="button">Clear display</button></div></form><p class="muted small">USSD requests may change account settings or incur charges. Closing this page does not cancel a network session.</p></article>
+    </section>
+  </div>
+</main>
+</body>
+</html>

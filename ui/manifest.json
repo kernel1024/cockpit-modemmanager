@@ -1,0 +1,10 @@
+{
+  "version": 0,
+  "tools": {
+    "modemmanager": {
+      "label": "Mobile broadband",
+      "path": "index.html",
+      "order": 46
+    }
+  }
+}
