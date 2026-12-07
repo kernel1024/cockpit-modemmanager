@@ -20,6 +20,8 @@ function renderLog(){const n=$('ussd-log');n.replaceChildren(...(logs.get(select
 function controls(){const s=snapshot, ready=available&&!!s&&!closed, blocked=!ready||busy; $('modems').disabled=busy||!$('modems').options.length||!$('modems').value; $('refresh').disabled=busy||loading||closed;
     for(const id of ['number','message','send-sms'])$(id).disabled=blocked||!s?.messaging||!!s?.smsError;
     for(const id of ['signal-on','signal-off'])$(id).disabled=blocked||!s?.signal;
+    $('restart-radio').disabled=blocked||!MM.maintenanceAllowed(s?.modem.State,'radio');
+    $('reboot-modem').disabled=blocked||!MM.maintenanceAllowed(s?.modem.State,'reboot');
     const us=s?.ussd?.State; $('ussd-input').disabled=blocked||![1,3].includes(us);$('ussd-send').disabled=$('ussd-input').disabled; $('ussd-cancel').disabled=blocked||![2,3].includes(us);$('ussd-clear').disabled=busy||!selected;
     set('ussd-label',us===3?'Reply to network':'USSD code');set('ussd-send',us===3?'Reply':'Send');
     const smsBlocked=blocked||!s?.messaging||!!s?.smsError;
@@ -98,6 +100,19 @@ $('sms-form').addEventListener('submit',e=>{e.preventDefault();const number=$('n
 $('message').addEventListener('input',()=>set('length',`${[...$('message').value].length} characters`));
 $('ussd-form').addEventListener('submit',e=>{e.preventDefault();const text=$('ussd-input').value.trim(),state=snapshot?.ussd?.State;if(!text||![1,3].includes(state))return;const method=state===3?'Respond':'Initiate';run(async path=>{log('You: '+text);const reply=await api.ussd(path,method,text);$('ussd-input').value='';if(reply)log('Network: '+reply);});});
 $('ussd-cancel').addEventListener('click',()=>run(async p=>{await api.ussd(p,'Cancel');log('Session cancelled.');}));$('ussd-clear').addEventListener('click',()=>{logs.delete(selected);renderLog();});
+function maintainModem(action){
+    if(busy||!available||!snapshot||!selected||closed||!MM.maintenanceAllowed(snapshot.modem.State,action))return;
+    const name=MM.modemName(selected,snapshot.modem), radio=action==='radio';
+    if(!window.confirm(`${radio?'Restart radio on':'Reboot'} ${name}? Active connections, SMS and USSD may be interrupted. If Cockpit uses this modem, reconnect via another interface if necessary.`))return;
+    run(async path=>{
+        notice(radio?'Restarting radio…':'Requesting modem reboot…');
+        try{await cockpit.spawn(MM.maintenanceCommand(path,action),{superuser:'require',err:'message'});}
+        catch(e){throw Error(`Maintenance did not report success. The command may still be running if the connection was interrupted. Check modem status and journalctl -u cockpit-modemmanager-maintenance-${path.split('/').pop()}. ${e?.message||e}`);}
+        notice(radio?'Radio disable/enable completed. Waiting for network registration and NetworkManager reconnection.':'Modem reset request completed. The modem may disappear and return with a new index.');
+    });
+}
+$('restart-radio').addEventListener('click',()=>maintainModem('radio'));
+$('reboot-modem').addEventListener('click',()=>maintainModem('reboot'));
 $('signal-on').addEventListener('click',()=>run(async p=>{await api.signal(p,5);notice('Extended signal polling set to 5 seconds.');}));$('signal-off').addEventListener('click',()=>run(async p=>{await api.signal(p,0);notice('Extended signal polling disabled.');}));
 $('modems').addEventListener('change',()=>{select($('modems').value);refresh();});$('refresh').addEventListener('click',refresh);for(const b of document.querySelectorAll('.tab'))b.addEventListener('click',()=>selectTab(b.dataset.tab));
 // Polling is the recovery path; signals also request an immediate refresh.

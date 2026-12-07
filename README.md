@@ -37,6 +37,9 @@ upgrade.
 - Automatic discovery and selection of multiple modems.
 - Modem state, network registration, access technology, signal quality,
   ports/protocols, firmware, SIM operator, configured band IDs and data bearers.
+- Modem maintenance: restart radio (disable, wait two seconds, enable), or reboot
+  the modem (reset, not factory reset). Both require confirmation and interrupt
+  active connections. These actions require systemd and mmcli on the host.
 - Extended radio measurements (RSRP/RSRQ/RSSI/SNR and others) when exposed.
   The two signal buttons set ModemManager's shared polling rate to 5 or 0
   seconds. Opening the UI does not change it. This setting is not automatically
@@ -67,10 +70,20 @@ connects directly to the system bus through Cockpit. Discovery uses
 properties are read through `org.freedesktop.DBus.Properties.GetAll` as needed.
 SMS uses Messaging.Create, Sms.Send and Messaging.Delete. USSD uses
 Modem.Modem3gpp.Ussd.Initiate/Respond/Cancel. Signal.Setup is only called on
-explicit request. No shell command interpolation or direct AT/MBIM port access.
+explicit request. No direct AT/MBIM port access. Maintenance alone uses
+`cockpit.spawn()` to launch a transient systemd service with `mmcli`, so the
+radio re-enable step does not depend on the browser connection. The fixed shell
+sequence uses only a validated ModemManager object path. The unit is named
+`cockpit-modemmanager-maintenance-N` and is shared by both maintenance actions
+for that modem index. Check `journalctl -u cockpit-modemmanager-maintenance-N`
+for failures. A failed disable still attempts re-enable; a failed action is
+not automatically retried. Reconnection is managed by NetworkManager, not
+assured by a successful command. If the device reappears under another index,
+select it again; if it remains disabled, use an alternate management connection.
 All text from the modem is inserted using textContent, not innerHTML.
 
-The extension does not enable/disable modems, change SIM PINs, connect/disconnect
+Apart from the radio restart action, the extension does not enable/disable
+modems, change SIM PINs, connect/disconnect
 bearers, configure APNs or change routes. Leave these to NetworkManager/mmcli.
 
 ## First-build limitations

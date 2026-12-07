@@ -62,6 +62,22 @@ const MM = (() => {
         const units={rssi:'dBm',rsrp:'dBm',rsrq:'dB',snr:'dB',sinr:'dB',rscp:'dBm',ecio:'dB','error-rate':'%','io':'dBm'};
         return ['Lte','Nr5g','Umts','Gsm','Cdma','Evdo'].flatMap(tech=>Object.entries(signal?.[tech]||{}).filter(([,v])=>typeof v==='number' && Number.isFinite(v) && Math.abs(v)<1e6).map(([k,v])=>[`${tech==='Nr5g'?'5G NR':tech.toUpperCase()} ${k.toUpperCase()}`,`${Number(v.toFixed(1))} ${units[k]||''}`.trim()]));
     }
+    // A transient host service survives loss of the Cockpit transport.
+    function maintenanceCommand(path, action) {
+        if (typeof path !== 'string' || !/^\/org\/freedesktop\/ModemManager1\/Modem\/[0-9]+$/.test(path)) throw Error('Invalid modem path');
+        if (!['radio','reboot'].includes(action)) throw Error('Invalid maintenance action');
+        const unit = 'cockpit-modemmanager-maintenance-' + path.split('/').pop();
+        const base = ['systemd-run','--wait','--collect','--service-type=exec','--property=RuntimeMaxSec=200s','--unit='+unit,'--'];
+        const modem = '--modem='+path;
+        if (action === 'reboot') return [...base,'/usr/bin/mmcli',modem,'--timeout=90','--reset'];
+        // Only the validated numeric object path is interpolated. No user-supplied shell text.
+        const command = '/usr/bin/mmcli '+modem+' --timeout=90';
+        // Attempt to restore the radio even if disabling reports an error.
+        return [...base,'/bin/sh','-c',`if ${command} --disable; then sleep 2; exec ${command} --enable; else sleep 2; ${command} --enable; exit 1; fi`];
+    }
+    function maintenanceAllowed(state, action) {
+        return action === 'radio' ? [6,7,8,11].includes(state) : action === 'reboot' && [-1,2,3,6,7,8,11].includes(state);
+    }
     function adapter(client) {
         const call=(path,i,m,args=[],type='',timeout=15000)=>client.call(path,i,m,args,{type,timeout});
         const getAll=async(path,i)=>unwrap((await call(path,'org.freedesktop.DBus.Properties','GetAll',[i],'s'))[0]);
@@ -76,6 +92,6 @@ const MM = (() => {
             ussd: async(path,method,text)=> (await call(path,iface.ussd,method,method==='Cancel'?[]:[text],method==='Cancel'?'':'s',120000))[0]
         };
     }
-    return {service,root,iface,unwrap,state,registration,ussdState,smsState,smsDirection,smsView,removeMany,portType,technology,modemName,modems,radio,adapter};
+    return {service,root,iface,unwrap,state,registration,ussdState,smsState,smsDirection,smsView,removeMany,portType,technology,modemName,modems,radio,maintenanceCommand,maintenanceAllowed,adapter};
 })();
 if(typeof module!=='undefined') module.exports=MM;
