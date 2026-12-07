@@ -35,6 +35,16 @@ with sync_playwright() as p:
     expect(page.locator('#messages')).to_contain_text('Test, 世界')
     expect(page.locator('#messages')).to_contain_text('Sent')
     expect(page.locator('#message')).to_have_value('')
+    page.locator('#sms-filter').select_option('incoming')
+    expect(page.locator('#sms-count')).to_have_text('1 of 2 messages')
+    expect(page.locator('#messages')).not_to_contain_text('Test, 世界')
+    page.locator('#sms-filter').select_option('outgoing')
+    expect(page.locator('#messages')).to_contain_text('Test, 世界')
+    expect(page.locator('#messages')).not_to_contain_text('Welcome!')
+    page.locator('#sms-group').click()
+    expect(page.locator('.sms-group-heading')).to_have_text('+31123456789 (1)')
+    page.locator('#sms-group').click()
+    page.locator('#sms-filter').select_option('all')
     page.locator('.message').filter(has_text='Test, 世界').get_by_role('button',name='Delete').click()
     expect(page.locator('#sms-count')).to_have_text('1 message')
     page.locator('[data-tab=ussd]').click()
@@ -71,6 +81,31 @@ with sync_playwright() as p:
     page.locator('#refresh').click()
     expect(page.locator('#content')).to_be_visible()
     expect(page.locator('#error')).to_be_hidden()
+    # Add a second incoming message and an outgoing message via the mock.
+    page.evaluate("""() => {
+      const root=MM.root, modem=root+'/Modem/0', i=MM.iface;
+      for (const [id,number,state] of [[90,'Test Mobile',3],[91,'+31123456789',5]]) {
+        const path=root+'/SMS/'+id;
+        window.mockObjects[path]={[i.sms]:{State:state,Number:number,Text:'Bulk test '+id}};
+        window.mockObjects[modem][i.messaging].Messages.push(path);
+      }
+      const other=root+'/SMS/92';
+      window.mockObjects[other]={[i.sms]:{State:3,Number:'Other modem',Text:'Keep me'}};
+      window.mockObjects[root+'/Modem/1'][i.messaging]={Messages:[other]};
+    }""")
+    page.locator('#refresh').click()
+    page.locator('[data-tab=sms]').click()
+    expect(page.locator('#sms-count')).to_have_text('3 messages')
+    page.locator('#sms-group').click()
+    expect(page.locator('.sms-group-heading').filter(has_text='Test Mobile')).to_have_text('Test Mobile (2)')
+    page.locator('#sms-filter').select_option('outgoing')
+    expect(page.locator('#sms-count')).to_have_text('1 of 3 messages')
+    page.locator('#sms-delete-all').click()
+    expect(page.locator('#notice')).to_have_text('Deleted 3 of 3 messages.')
+    expect(page.locator('#sms-delete-all')).to_be_disabled()
+    page.locator('#modems').select_option(index=1)
+    page.locator('#sms-filter').select_option('all')
+    expect(page.locator('#messages')).to_contain_text('Keep me')
     assert not errors, errors
     browser.close()
 print('Browser smoke tests passed: status, signals, SMS, USSD, modem switching, unsupported features and recovery.')

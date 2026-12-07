@@ -46,6 +46,11 @@ upgrade.
   ModemManager handles encoding and multipart messages; operator charges may
   apply. The UI shows characters, not an estimated segment count. Sending
   completion is not proof of delivery. Failed sends are not retried automatically.
+- SMS list filters for all, incoming, outgoing and unknown direction, with counts.
+  Optional grouping uses the exact sender/recipient reported by the modem.
+  Delete all requires confirmation and deletes the currently listed messages on
+  the selected modem, including those hidden by a filter. New arrivals are not
+  included; individual failures are reported and the list is refreshed.
 - Interactive USSD: Initiate, Respond and Cancel, with session state and a
   local transcript. Unsolicited network notification/request properties are
   displayed when they change. ModemManager and the carrier determine available

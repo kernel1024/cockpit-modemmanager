@@ -19,6 +19,38 @@ const MM = (() => {
     const registration = v=>label(v,['Idle','Home network','Searching','Denied','Unknown','Roaming','Home (SMS only)','Roaming (SMS only)','Emergency only','Home (CSFB not preferred)','Roaming (CSFB not preferred)','Attached RLOS']);
     const ussdState = v=>label(v,['Unknown','Idle','Active','Waiting for reply']);
     const smsState = v=>label(v,['Unknown','Stored / unsent','Receiving','Received','Sending','Sent']);
+    function smsDirection(sms) {
+        if ([1,3,32,35].includes(sms.PduType)) return 'incoming';
+        if ([2,33,34].includes(sms.PduType)) return 'outgoing';
+        if ([2,3].includes(sms.State)) return 'incoming';
+        if ([1,4,5].includes(sms.State)) return 'outgoing';
+        return 'unknown';
+    }
+    function smsView(messages, filter, grouped) {
+        const counts = {all: messages.length, incoming: 0, outgoing: 0, unknown: 0};
+        const groups = new Map();
+        for (const entry of messages) {
+            const sms = entry[1], direction = smsDirection(sms);
+            counts[direction]++;
+            if (filter !== 'all' && filter !== direction) continue;
+            const key = grouped ? (sms.Number || '') : '';
+            if (!groups.has(key)) groups.set(key, []);
+            groups.get(key).push(entry);
+        }
+        return {counts, groups: [...groups]};
+    }
+    async function removeMany(api, modem, paths, onProgress = () => {}, stopped = () => false) {
+        let deleted = 0, attempted = 0;
+        const failures = [];
+        for (const path of new Set(paths)) {
+            if (stopped()) break;
+            try { await api.remove(modem, path); deleted++; }
+            catch (e) { failures.push({path, error: e?.message || String(e)}); }
+            attempted++;
+            onProgress(attempted, deleted);
+        }
+        return {deleted, attempted, failures};
+    }
     const portType = v=>label(v,['Unknown','Network','AT','QCDM','GPS','QMI','MBIM','Audio','Ignored','XMMRPC']);
     function technology(mask) {
         const names=['POTS','GSM','GSM compact','GPRS','EDGE','UMTS','HSDPA','HSUPA','HSPA','HSPA+','1xRTT','EVDO0','EVDOA','EVDOB','LTE','5G NR','LTE Cat-M','NB-IoT'];
@@ -44,6 +76,6 @@ const MM = (() => {
             ussd: async(path,method,text)=> (await call(path,iface.ussd,method,method==='Cancel'?[]:[text],method==='Cancel'?'':'s',120000))[0]
         };
     }
-    return {service,root,iface,unwrap,state,registration,ussdState,smsState,portType,technology,modemName,modems,radio,adapter};
+    return {service,root,iface,unwrap,state,registration,ussdState,smsState,smsDirection,smsView,removeMany,portType,technology,modemName,modems,radio,adapter};
 })();
 if(typeof module!=='undefined') module.exports=MM;

@@ -7,3 +7,27 @@ test('radio metrics reject invalid sentinels',()=>assert.deepEqual(MM.radio({Lte
 test('SMS uses typed variants and preserves exact text',async()=>{const calls=[];const a=MM.adapter({call:async(...args)=>{calls.push(args);return ['/sms/7'];}});const path=await a.create('/modem/0','+31123456789',"Hello, '世界'\n<test>");await a.send(path);await a.remove('/modem/0',path);assert.deepEqual(calls[0].slice(0,4),['/modem/0',MM.iface.messaging,'Create',[{number:{t:'s',v:'+31123456789'},text:{t:'s',v:"Hello, '世界'\n<test>"}}]]);assert.equal(calls[0][4].type,'a{sv}');assert.deepEqual(calls[1].slice(0,4),['/sms/7',MM.iface.sms,'Send',[]]);assert.deepEqual(calls[2].slice(0,4),['/modem/0',MM.iface.messaging,'Delete',['/sms/7']]);});
 test('USSD methods and signal setup',async()=>{const calls=[];const a=MM.adapter({call:async(...args)=>{calls.push(args);return ['Reply'];}});assert.equal(await a.ussd('/m','Initiate','*100#'),'Reply');await a.ussd('/m','Respond','1');await a.ussd('/m','Cancel');await a.signal('/m',5);assert.deepEqual(calls.map(c=>[c[2],c[3],c[4].type]),[['Initiate',['*100#'],'s'],['Respond',['1'],'s'],['Cancel',[],''],['Setup',[5],'u']]);});
 test('D-Bus errors propagate without automatic retry',async()=>{let n=0;const a=MM.adapter({call:async()=>{n++;throw Error('Network failed');}});await assert.rejects(a.send('/sms/1'),/Network failed/);assert.equal(n,1);});
+test('SMS direction prefers PDU type and falls back to state',()=>{
+    for(const p of [1,3,32,35])assert.equal(MM.smsDirection({PduType:p,State:1}),'incoming');
+    for(const p of [2,33,34])assert.equal(MM.smsDirection({PduType:p,State:3}),'outgoing');
+    for(const state of [2,3])assert.equal(MM.smsDirection({State:state}),'incoming');
+    for(const state of [1,4,5])assert.equal(MM.smsDirection({State:state}),'outgoing');
+    assert.equal(MM.smsDirection({State:0}),'unknown');
+});
+test('SMS filters and groups preserve order and counts',()=>{
+    const messages=[['/s/3',{Number:'Carrier',State:3}],['/s/2',{Number:'+31123',State:5}],['/s/1',{Number:'Carrier',State:3}],['/s/0',{State:0}]];
+    const view=MM.smsView(messages,'all',true);
+    assert.deepEqual(view.counts,{all:4,incoming:2,outgoing:1,unknown:1});
+    assert.deepEqual(view.groups,[['Carrier',[messages[0],messages[2]]],['+31123',[messages[1]]],['',[messages[3]]]]);
+    assert.deepEqual(MM.smsView(messages,'outgoing',false).groups,[['',[messages[1]]]]);
+    assert.deepEqual(MM.smsView(messages,'incoming',true).groups,[['Carrier',[messages[0],messages[2]]]]);
+});
+test('bulk deletion is sequential, modem-scoped, deduplicated and reports failures',async()=>{
+    const calls=[],progress=[];let active=0;
+    const api={remove:async(m,p)=>{assert.equal(++active,1);calls.push([m,p]);await Promise.resolve();active--;if(p==='/s/2')throw Error('failed');}};
+    const result=await MM.removeMany(api,'/m/0',['/s/1','/s/2','/s/1','/s/3'],(a,d)=>progress.push([a,d]));
+    assert.deepEqual(calls,[['/m/0','/s/1'],['/m/0','/s/2'],['/m/0','/s/3']]);
+    assert.deepEqual(progress,[[1,1],[2,1],[3,2]]);
+    assert.deepEqual(result,{deleted:2,attempted:3,failures:[{path:'/s/2',error:'failed'}]});
+    assert.equal((await MM.removeMany(api,'/m/0',['/s/4'],()=>{},()=>true)).attempted,0);
+});
